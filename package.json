@@ -1,0 +1,27 @@
+{
+	"name": "tiny-icn-frontend",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"description": "A tiny, live model of Incheon International Airport",
+	"engines": {
+		"node": ">=22.12"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview",
+		"typecheck": "tsc --noEmit",
+		"osm": "node scripts/fetch-osm.mjs",
+		"map": "node scripts/build-map.mjs"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"@types/three": "^0.187.0",
+		"typescript": "^7.0.2",
+		"vite": "^8.4.2"
+	},
+	"dependencies": {
+		"three": "^0.187.0"
+	}
+}

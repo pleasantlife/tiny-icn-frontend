@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#a9cbd6" />
+		<title>Tiny ICN</title>
+		<meta name="description" content="작은 실시간 인천공항: 실제 비행기가 내려앉고, 주기장에 서고, 다시 떠납니다." />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Tiny ICN" />
+		<meta property="og:description" content="작은 실시간 인천공항: 실제 비행기가 내려앉고, 주기장에 서고, 다시 떠납니다." />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+		<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+		<link rel="preload" href="/map/icn.json" as="fetch" crossorigin />
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<!--
+			The view is a stack of layers: the 3D airport (WebGL, darkened at night with its windows lit), the lights that
+			shine through the night, and on top the labels, on the canvas that also takes the pointer.
+		-->
+		<div id="stage">
+			<canvas id="world"></canvas>
+			<canvas id="glow"></canvas>
+			<canvas id="labels"></canvas>
+		</div>
+
+		<aside id="hud" class="card" data-view="airport" aria-label="공항과 항공기">
+			<div id="pages">
+				<section id="page-airport" class="page" aria-labelledby="airport-title">
+					<header class="page-head">
+						<h1 id="airport-title">Tiny ICN</h1>
+						<input id="search" type="search" placeholder="편명, 콜사인, 등록번호" aria-label="편명, 콜사인 또는 등록번호" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" hidden />
+						<button id="search-toggle" class="icon-btn" type="button" aria-controls="search" aria-expanded="false" aria-label="항공편 찾기" title="항공편 찾기">
+							<svg class="when-closed" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7.75" cy="7.75" r="4.75" /><path d="M11.25 11.25 15 15" /></svg>
+							<svg class="when-open" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" /></svg>
+						</button>
+					</header>
+					<div class="page-body">
+						<p id="search-miss" role="status" hidden></p>
+						<p class="intro">인천국제공항의 작은 실시간 모형입니다. 하늘의 비행기는 ADS-B로 받은 실제 위치를 30초 늦게, 받은 위치 사이를 이어서 보여 줘요. 주기장의 비행기는 운항 정보를 바탕으로 세워 두었어요.</p>
+						<button class="row" type="button" data-open="departures"><span>출발</span><span class="row-meta" id="dep-count"></span></button>
+						<button class="row" type="button" data-open="arrivals"><span>도착</span><span class="row-meta" id="arr-count"></span></button>
+						<button class="row" type="button" data-open="parking"><span>주차장</span><span class="row-meta" id="park-summary"></span></button>
+						<button class="row" type="button" data-open="about"><span>출처</span></button>
+						<details id="details">
+							<summary>공항 정보</summary>
+							<div id="runways"></div>
+							<p id="counts"></p>
+							<div id="feeds"></div>
+						</details>
+					</div>
+				</section>
+
+				<section id="page-departures" class="page" aria-labelledby="dep-title" inert>
+					<header class="page-head">
+						<button class="back" type="button" aria-label="공항으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+						<h2 id="dep-title">출발</h2>
+						<span class="head-meta" id="dep-updated"></span>
+					</header>
+					<div class="page-body">
+						<ol class="board" id="dep-list"></ol>
+						<p class="empty" id="dep-empty" hidden></p>
+					</div>
+				</section>
+
+				<section id="page-arrivals" class="page" aria-labelledby="arr-title" inert>
+					<header class="page-head">
+						<button class="back" type="button" aria-label="공항으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+						<h2 id="arr-title">도착</h2>
+						<span class="head-meta" id="arr-updated"></span>
+					</header>
+					<div class="page-body">
+						<ol class="board" id="arr-list"></ol>
+						<p class="empty" id="arr-empty" hidden></p>
+					</div>
+				</section>
+
+				<section id="page-parking" class="page" aria-labelledby="park-title" inert>
+					<header class="page-head">
+						<button class="back" type="button" aria-label="공항으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+						<h2 id="park-title">주차장</h2>
+						<span class="head-meta" id="park-updated"></span>
+					</header>
+					<div class="page-body">
+						<ul id="park-list"></ul>
+						<p class="empty" id="park-empty" hidden></p>
+					</div>
+				</section>
+
+				<section id="page-about" class="page" aria-labelledby="about-title" inert>
+					<header class="page-head">
+						<button class="back" type="button" aria-label="공항으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+						<h2 id="about-title">출처</h2>
+					</header>
+					<div class="page-body small">
+						<p>지도 데이터 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자 (ODbL)</p>
+						<p>항공기 위치: <a href="https://adsb.fi">adsb.fi</a> 오픈 데이터, <a href="https://adsb.lol">adsb.lol</a> (ODbL, adsb.fi에 문제가 있을 때)</p>
+						<p>운항 정보: 인천국제공항공사, <a href="https://www.data.go.kr/data/15140153/openapi.do">공공데이터포털</a></p>
+						<p>주차 정보: 인천국제공항공사, <a href="https://www.data.go.kr/data/15095047/openapi.do">공공데이터포털</a></p>
+						<p>주기장의 비행기는 운항 정보의 주기장 번호로 세운 추정 위치이며, 실제와 다를 수 있습니다.</p>
+						<p>드래그로 옮기고, 휠이나 두 손가락으로 확대합니다. 오른쪽 버튼이나 Ctrl(⌘)을 누른 채 드래그하면 돌리고 기울일 수 있고, 휴대폰에서는 두 손가락으로 돌리거나 함께 위아래로 밀어 기울입니다.</p>
+						<p>Eliot Hertenstein의 <a href="https://tinysfo.com">Tiny SFO</a>에서 영감을 받았습니다.</p>
+					</div>
+				</section>
+
+				<section id="page-plane" class="page" aria-labelledby="plane-title" inert>
+					<header class="page-head">
+						<button class="back" type="button" aria-label="공항으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+						<h2 id="plane-title">항공기</h2>
+						<button id="follow" class="icon-btn" type="button" aria-pressed="false" aria-label="따라가기" title="따라가기">
+							<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="2.25" /><path d="M2.75 6.75v-2c0-1.1.9-2 2-2h2M11.25 2.75h2c1.1 0 2 .9 2 2v2M15.25 11.25v2c0 1.1-.9 2-2 2h-2M6.75 15.25h-2c-1.1 0-2-.9-2-2v-2" /></svg>
+						</button>
+					</header>
+					<div class="page-body">
+						<div id="plane-route" hidden></div>
+						<section class="sect" id="plane-status"><h3>지금</h3><p id="plane-status-text"></p></section>
+						<section class="sect" id="plane-flight" hidden><h3 id="plane-flight-title">운항</h3><dl></dl></section>
+						<section class="sect" id="plane-next" hidden><h3>다음 운항</h3><dl></dl></section>
+						<section class="sect" id="plane-aircraft"><h3>항공기</h3><dl></dl></section>
+					</div>
+					<footer id="plane-foot"><span id="plane-fresh"></span><span id="plane-source"></span></footer>
+				</section>
+			</div>
+		</aside>
+
+		<button id="compass" class="card" type="button" aria-label="북쪽이 위로, 처음 기울기로" title="북쪽이 위로, 처음 기울기로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 15.2 12H8.8z" fill="#d8453b" /><path d="M12 20.5 8.8 12h6.4z" fill="#b9c0c6" /><circle cx="12" cy="12" r="1.3" fill="#fff" /></svg></button>
+		<button id="panel-toggle" type="button" aria-controls="hud" aria-expanded="true" aria-label="메뉴 접기"><span>메뉴</span><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5 15.25 5.25 9 11.5 2.75" /></svg></button>
+
+		<div id="welcome" role="status" aria-label="지도를 불러오는 중">
+			<p>
+				Tiny ICN에 오신 걸 환영해요
+				<svg id="welcome-plane" viewBox="0 0 220 90" aria-hidden="true">
+					<path class="trail" d="M110 45 C 150 5, 205 15, 205 45 C 205 75, 150 85, 110 45 C 70 5, 15 15, 15 45 C 15 75, 70 85, 110 45 Z" />
+					<g class="plane"><path d="M9 0 L3 -1.2 L-1 -9 L-3 -9 L-0.5 -1.2 L-6 -1 L-8 -4 L-9 -4 L-8 0 L-9 4 L-8 4 L-6 1 L-0.5 1.2 L-3 9 L-1 9 L3 1.2 Z" /></g>
+				</svg>
+			</p>
+		</div>
+
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>
