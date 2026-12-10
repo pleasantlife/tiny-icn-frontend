@@ -11,6 +11,8 @@ export interface Livery {
 	/** A mark on the fin: a logo's dominant colour. */
 	mark?: string
 	engine?: string
+	/** Artwork painted over these colours, by name (livery-art.ts): a belly line, a wordmark, emblems. */
+	art?: string
 }
 
 export interface Airline {
@@ -25,7 +27,9 @@ const a = (iata: string, icao: string, name: string, tail: string, mark?: string
 
 export const AIRLINES: Airline[] = [
 	// Korea
-	a('KE', 'KAL', '대한항공', '#f4f6f8', '#1f57a6', '#8fcbe9', '#c5cdd3', '#c9d1d8'),
+	// The 2025 livery: light blue down to a white belly that sweeps up at the tail, KOREAN along the front, the
+	// emblem on the fin and on each engine (livery-art.ts).
+	{ iata: 'KE', icao: 'KAL', name: '대한항공', livery: { body: '#8fc8ec', belly: '#eef1f3', tail: '#8fc8ec', engine: '#eff1f3', art: 'korean' } },
 	a('OZ', 'AAR', '아시아나항공', '#8c8f94', '#c8323a', '#f1f0ec', '#d9d6cf'),
 	a('7C', 'JJA', '제주항공', '#ff6a13', '#ffffff'),
 	a('LJ', 'JNA', '진에어', '#8dc63f', '#2b2b2b'),

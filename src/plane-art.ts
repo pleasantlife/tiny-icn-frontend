@@ -11,9 +11,41 @@ export interface Model {
 	/** Fuselage width, metres. */
 	fus: number
 	kind: 'jet' | 'prop' | 'biz' | 'heli'
+	/** What it has at its wingtips. */
+	tip: Tip
+	/** Wheels on each main gear leg under the wings, and the legs under the body (747, A380) with their wheels. */
+	bogie: number
+	bodyGear: number
+	bodyBogie: number
+	/** Its upper deck: none, the 747's hump over the front `hump` of its length, or the A380's along all of it. */
+	deck: 'single' | 'hump' | 'double'
+	hump: number
 }
 
-const M = (key: string, name: string, len: number, span: number, engines: number, fus: number, kind: Model['kind'] = 'jet'): Model => ({ key, name, len, span, engines, fus, kind })
+/**
+ * Wingtips: none; a winglet standing up from a sharp bend (A330, 747-400, E-Jets); one blended up in a curve (737,
+ * 757, 767), the A320's sharklet, the A350's long curve; a tip raked back (777, 787, 747-8); the A380's fence.
+ */
+export type Tip = 'none' | 'winglet' | 'blended' | 'sharklet' | 'curved' | 'raked' | 'fence'
+
+type Detail = Partial<Pick<Model, 'tip' | 'bogie' | 'bodyGear' | 'bodyBogie' | 'deck' | 'hump'>>
+const DETAILS: Record<string, Detail> = {
+	A388: { tip: 'fence', bogie: 4, bodyGear: 2, bodyBogie: 6, deck: 'double' },
+	B744: { tip: 'winglet', bogie: 4, bodyGear: 2, bodyBogie: 4, deck: 'hump', hump: 0.31 },
+	B748: { tip: 'raked', bogie: 4, bodyGear: 2, bodyBogie: 4, deck: 'hump', hump: 0.4 },
+	B77W: { tip: 'raked', bogie: 6 }, B773: { bogie: 6 }, B772: { bogie: 6 }, B77L: { tip: 'raked', bogie: 6 }, B779: { tip: 'raked', bogie: 6 },
+	A35K: { tip: 'curved', bogie: 6 }, A359: { tip: 'curved', bogie: 4 }, A339: { tip: 'curved', bogie: 4 },
+	A333: { tip: 'winglet', bogie: 4 }, A332: { tip: 'winglet', bogie: 4 },
+	B789: { tip: 'raked', bogie: 4 }, B788: { tip: 'raked', bogie: 4 }, B78X: { tip: 'raked', bogie: 4 },
+	B763: { tip: 'blended', bogie: 4 }, B752: { tip: 'blended' },
+	A321: { tip: 'sharklet' }, A21N: { tip: 'sharklet' }, A320: { tip: 'sharklet' }, A20N: { tip: 'sharklet' }, A319: { tip: 'sharklet' },
+	B738: { tip: 'blended' }, B38M: { tip: 'blended' }, B739: { tip: 'blended' }, B39M: { tip: 'blended' }, B737: { tip: 'blended' },
+	E190: { tip: 'winglet' }, E195: { tip: 'winglet' }, E75L: { tip: 'winglet' }, CRJ9: { tip: 'winglet' }, BIZ: { tip: 'winglet' },
+}
+
+const M = (key: string, name: string, len: number, span: number, engines: number, fus: number, kind: Model['kind'] = 'jet'): Model => ({
+	key, name, len, span, engines, fus, kind, tip: 'none', bogie: 2, bodyGear: 0, bodyBogie: 0, deck: 'single', hump: 0, ...DETAILS[key],
+})
 
 export const MODELS: Record<string, Model> = Object.fromEntries(
 	[
@@ -181,11 +213,17 @@ export function drawnHeight(altFt: number) {
 	return h < 600 ? h : Math.min(1800, 600 + (h - 600) * 0.15)
 }
 
-/** Where the parts sit above the ground, metres: the fuselage's axis, and the wing (low on jets, high on props). */
+/**
+ * Where the parts sit above the ground, metres: the fuselage's axis and half its height (the A380's double deck is
+ * taller than it is wide), its top (over the 747's hump), and the wing (low on jets, high on props). The belly is
+ * a third of the fuselage's width up, over the landing gear.
+ */
 export function heightsOf(m: Model) {
-	const centre = m.fus * 0.78
-	const wing = m.kind === 'prop' ? centre + m.fus * 0.42 : centre - m.fus * 0.3
-	return { centre, wing, top: centre + m.fus * 0.53 }
+	const half = (m.fus / 2) * (m.deck === 'double' ? 1.18 : 1.06)
+	const centre = m.fus * (m.kind === 'prop' ? 0.3 : m.kind === 'heli' ? 0.42 : 0.32) + half
+	const wing = m.kind === 'prop' ? centre + half * 0.78 : centre - half * 0.56
+	const top = centre + half + (m.deck === 'hump' ? half * 0.42 : 0)
+	return { centre, half, wing, top }
 }
 
 /** Wings rise towards their tips. */

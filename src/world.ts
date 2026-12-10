@@ -17,7 +17,7 @@ import { Ground } from './ground.ts'
 import type { LinedMesh } from './lined-mesh.ts'
 import { type Feature, type MapData, SHADOW } from './map-data.ts'
 import { drawnHeight, heightsOf } from './plane-art.ts'
-import { airframe } from './plane-mesh.ts'
+import { Craft, setCabinLight } from './plane-draw.ts'
 import { isTerminal1, terminal1 } from './terminal1.ts'
 import { isTerminal2, terminal2 } from './terminal2.ts'
 import { trafficCenter } from './traffic-center.ts'
@@ -44,15 +44,26 @@ export interface Placed {
 	label: [number, number, number, number] | null
 }
 
-interface Craft {
-	mesh: THREE.Mesh
-	shadow: THREE.Mesh
-	material: THREE.MeshLambertMaterial
-	shadowMaterial: THREE.MeshBasicMaterial
+interface Flying {
+	view: Craft
 	angle: number
 	pitch: number
 	bank: number
 	seen: number
+	/** Its landing gear is down. */
+	gear: boolean
+}
+
+/**
+ * Is the landing gear down? Always on the ground; in the air it comes down on the approach, descending below a
+ * couple of thousand feet, and goes up once the aircraft climbs away (`was`: as it was last frame, null at first).
+ */
+function gearDown(p: Plane, was: boolean | null): boolean {
+	if (p.ground || p.scheduled) return true
+	const rate = p.live?.rate ?? 0
+	if (was === null) return p.alt < 1800 && rate < 300
+	if (was) return !(p.alt > 3000 || (rate > 500 && p.alt > 250))
+	return p.alt < 2200 && rate < -300
 }
 
 // Flattens a point onto the ground along the sun's rays, a few centimetres up so it sits over the tiles.
@@ -68,7 +79,7 @@ export class World {
 	/** The night's blue over the view, and what is lit through it. */
 	private readonly veil = nightVeil()
 	private readonly lit: THREE.Object3D[] = []
-	private craft = new Map<string, Craft>()
+	private craft = new Map<string, Flying>()
 	private frame = 0
 	private fog: THREE.Fog
 
@@ -122,42 +133,25 @@ export class World {
 		this.ground.setDpr(dpr)
 	}
 
-	private craftFor(p: Plane): Craft {
-		const geometry = airframe(p.model, p.livery)
+	private craftFor(p: Plane): Flying {
 		let c = this.craft.get(p.id)
-		if (c && c.mesh.geometry !== geometry) {
-			// A different type or livery once the flight was matched: rebuild.
-			this.remove(p.id, c)
-			c = undefined
-		}
 		if (!c) {
-			const material = new THREE.MeshLambertMaterial({ vertexColors: true })
-			const mesh = new THREE.Mesh(geometry, material)
-			mesh.rotation.order = 'YZX'
-			const shadowMaterial = new THREE.MeshBasicMaterial({
-				color: 0x2e4252,
-				transparent: true,
-				depthWrite: false,
-				// Each spot of ground is darkened once, however many parts overlap over it.
-				stencilWrite: true,
-				stencilRef: 1,
-				stencilFunc: THREE.NotEqualStencilFunc,
-				stencilZPass: THREE.ReplaceStencilOp,
-			})
-			const shadow = new THREE.Mesh(geometry, shadowMaterial)
-			shadow.matrixAutoUpdate = false
-			shadow.frustumCulled = false
-			this.scene.add(mesh, shadow)
-			c = { mesh, shadow, material, shadowMaterial, angle: p.angle, pitch: 0, bank: 0, seen: 0 }
+			const gear = gearDown(p, null)
+			const view = new Craft(p.model, p.livery, gear)
+			this.scene.add(view.group, view.shadow)
+			c = { view, angle: p.angle, pitch: 0, bank: 0, seen: 0, gear }
 			this.craft.set(p.id, c)
+		} else {
+			// Its type and colours once its flight is matched, and its gear going up or down.
+			c.gear = gearDown(p, c.gear)
+			c.view.set(p.model, p.livery, c.gear)
 		}
 		return c
 	}
 
-	private remove(id: string, c: Craft) {
-		this.scene.remove(c.mesh, c.shadow)
-		c.material.dispose()
-		c.shadowMaterial.dispose()
+	private remove(id: string, c: Flying) {
+		this.scene.remove(c.view.group, c.view.shadow)
+		c.view.dispose()
 		this.craft.delete(id)
 	}
 
@@ -172,6 +166,7 @@ export class World {
 		const dark = night > 0.01
 		this.veil.visible = dark
 		for (const m of this.lit) m.visible = dark
+		setCabinLight(Math.min(1, night * 1.3))
 		if (!dark) return
 		// Multiplied over the view: white does nothing, and night is a deep blue that keeps the colours under it.
 		const tint = [52, 66, 120].map((c) => 1 - (1 - c / 255) * night)
@@ -199,7 +194,7 @@ export class World {
 			const height = drawnHeight(p.alt)
 			const [sx, sy, ppm] = cam.toScreen(p.x, p.y, height + heightsOf(m).centre)
 			if (!ppm || !Number.isFinite(sx)) {
-				c.mesh.visible = c.shadow.visible = false
+				c.view.group.visible = c.view.shadow.visible = false
 				continue
 			}
 			const k = Math.max(1, SHOW.planeMinPx / (m.len * ppm))
@@ -217,22 +212,22 @@ export class World {
 			c.pitch += (pitch - c.pitch) * ease
 			c.bank += (bank - c.bank) * ease
 
-			const mesh = c.mesh
-			mesh.visible = true
-			mesh.position.set(p.x, height, p.y)
-			mesh.rotation.set(c.bank, -p.angle, c.pitch)
-			mesh.scale.setScalar(k)
-			mesh.updateMatrix()
-			mesh.updateMatrixWorld()
-			c.material.transparent = p.alpha < 0.99
-			c.material.opacity = p.alpha
+			const group = c.view.group
+			group.visible = true
+			group.position.set(p.x, height, p.y)
+			group.rotation.set(c.bank, -p.angle, c.pitch)
+			group.scale.setScalar(k)
+			group.updateMatrix()
+			group.updateMatrixWorld()
+			c.view.style(m.len * ppm * k, ppm * k, p.alpha, night, cam.w, cam.h)
 
 			// The shadow fades as the aircraft climbs away from it.
 			const fade = Math.max(0, 1 - height / 450)
-			c.shadow.visible = fade > 0
+			const shadow = c.view.shadow
+			shadow.visible = fade > 0
 			if (fade > 0) {
-				c.shadow.matrix.multiplyMatrices(PROJECT, mesh.matrixWorld)
-				c.shadowMaterial.opacity = 0.24 * fade * p.alpha
+				shadow.matrix.multiplyMatrices(PROJECT, group.matrixWorld)
+				c.view.shadowMaterial.opacity = 0.24 * fade * p.alpha
 			}
 
 			// Its outline's top on screen: over the nose, the tail and the wingtips.
