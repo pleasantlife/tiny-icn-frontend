@@ -4,6 +4,7 @@ import { concourseParts } from './concourse-plan.ts'
 import { mainTowerParts } from './control-tower-plan.ts'
 import { departureRoadParts } from './departure-road-plan.ts'
 import { setFrame } from './geo.ts'
+import { terminal2Parts } from './terminal2-gates.ts'
 
 /** Where a metre of height casts its shadow on the map: the sun stands high in the upper left. */
 export const SHADOW: [number, number] = [0.42, 0.22]
@@ -115,9 +116,10 @@ export async function loadMap(url: string): Promise<MapData> {
 		return f
 	})
 	// What the map lacks: around the concourse its gates' fixed links and boarding bridges and the apron control
-	// tower, made from its outline and gates; and the main control tower with its annexes. They are drawn and
-	// shadowed like the rest. And the departure road at Terminal 1, raised off the ground: its shadows.
-	for (const part of [...concourseParts(features), ...mainTowerParts(), ...departureRoadParts(features, SHADOW)]) {
+	// tower, made from its outline and gates; the stands, lead-in lines, fixed links and boarding bridges at Terminal
+	// 2's gates round the landside; and the main control tower with its annexes. They are drawn and shadowed like the
+	// rest. And the departure road at Terminal 1, raised off the ground: its shadows.
+	for (const part of [...concourseParts(features), ...terminal2Parts(features), ...mainTowerParts(), ...departureRoadParts(features, SHADOW)]) {
 		const f = part as Feature
 		f.i = features.length
 		f.box = bboxOf(f)
@@ -136,6 +138,7 @@ export async function loadMap(url: string): Promise<MapData> {
 		for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells[r * cols + c].push(f.i)
 	}
 
+	// A number used twice is the later stand's: Terminal 2's landside stands come after the map's own (terminal2-gates.ts).
 	const stands = new Map<string, Feature>()
 	const gates = new Map<string, Feature>()
 	for (const f of features) {

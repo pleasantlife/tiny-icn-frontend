@@ -87,7 +87,7 @@ function inward(r: Pt[]): Pt[] {
 }
 
 /** The first edge a ray from `o` along unit `d` meets, and how far. */
-function hit(ring: Pt[], o: Pt, d: Pt, skip: number): { t: number; edge: number } {
+export function hit(ring: Pt[], o: Pt, d: Pt, skip: number): { t: number; edge: number } {
 	let best = Infinity, edge = -1
 	for (let i = 0; i < ring.length; i++) {
 		if (i === skip) continue

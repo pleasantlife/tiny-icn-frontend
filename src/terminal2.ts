@@ -8,13 +8,15 @@
 // onto it from both ends as wings, lying over the steel, reaching in a third of its length along its airside face
 // and curving back to its landside corners, a pale lip along their edge. Those piers have a pale glazed strip down
 // their middles and at their tips white fritted glass in a triangle opening towards the tip; the piers round the
-// landside are roofed in the hall's steel, their tips holding glazed courts. Lit like every other building, its
-// creases inked and, close in, its mullions, seams and glazing bars drawn as fine lines (lined-mesh.ts).
+// landside are roofed in the hall's steel, their tips holding glazed courts. Out of their walls the fixed links to
+// their gates (terminal2-gates.ts), in the same glass, band and steel. Lit like every other building, its creases
+// inked and, close in, its mullions, seams and glazing bars drawn as fine lines (lined-mesh.ts).
 import type * as THREE from 'three'
 import { Builder } from './buildings.ts'
 import { LinedMesh } from './lined-mesh.ts'
 import type { MapData } from './map-data.ts'
-import { buildShell, grow, inside, outward, type Pt, shellOver } from './shell.ts'
+import { buildShell, grow, inside, outward, type Pt, ringOf, shellOver } from './shell.ts'
+import { T2_LINK } from './terminal2-gates.ts'
 import { isTerminal2, planT2, type T2Hall, type T2Pier } from './terminal2-plan.ts'
 
 // The palette: blue-grey steel, mint, white trim and frit, blue-green glass, blue-grey ink.
@@ -76,6 +78,9 @@ const TIP_BACK = 60
 const RIM = 3.5
 /** The plain roof left between a pier's strip and the court at its tip. */
 const COURT_GAP = 8
+/** A fixed link's white band under its roof, and its mullions apart. */
+const LINK_BAND = 1.2
+const LINK_MULLION = 3
 /** Fine lines: mullions on the walls, seams across the piers' roofs, glazing bars across the strips, the frit's
  * lattice, apart. */
 const MULLION = 7.5
@@ -262,6 +267,23 @@ function lattice(points: number[], f: (p: Pt) => number, centre: Pt, u: Pt, size
 	}
 }
 
+/** A fixed link out to a gate: the darker ground floor, glass, the white band and a steel roof, as the piers are. */
+function link(b: Builder, seg: (a: V3, c: V3) => void, ring: Pt[], h: number) {
+	const normals = outward(ring)
+	const v3 = (p: Pt, y: number): V3 => [p[0], y, p[1]]
+	for (let i = 0; i < ring.length; i++) {
+		const p = ring[i], q = ring[(i + 1) % ring.length], nn = normals[i]
+		const n: V3 = [nn[0], 0, nn[1]]
+		for (const [z0, z1, color] of [[0, BASE_TOP, BASE], [BASE_TOP, h - LINK_BAND, GLASS], [h - LINK_BAND, h, EDGE]] as const)
+			b.quad(v3(p, z0), v3(q, z0), v3(q, z1), v3(p, z1), n, color)
+		const L = dist(p, q)
+		const off = (s: number, y: number): V3 => [p[0] + ((q[0] - p[0]) * s) / L + nn[0] * 0.08, y, p[1] + ((q[1] - p[1]) * s) / L + nn[1] * 0.08]
+		for (let s = LINK_MULLION / 2; s < L; s += LINK_MULLION) seg(off(s, BASE_TOP), off(s, h - LINK_BAND))
+		seg(off(0, BASE_TOP), off(L, BASE_TOP))
+	}
+	for (let i = 1; i < ring.length - 1; i++) b.tri(v3(ring[0], h), v3(ring[i], h), v3(ring[i + 1], h), [0, 1, 0], STEEL)
+}
+
 /** Terminal 2 in `material` (the other buildings'), or null if the map has no Terminal 2. */
 export function terminal2(map: MapData, material: THREE.Material): LinedMesh | null {
 	const f = map.features.find(isTerminal2)
@@ -443,6 +465,8 @@ export function terminal2(map: MapData, material: THREE.Material): LinedMesh | n
 			lattice(lines, (p) => courtField(r, p), mid, [1, 0], 40, height)
 		}
 	}
+	// The fixed links out to the gates round the landside.
+	for (const f of map.features) if (f.k === 'building' && f.kind === T2_LINK) link(b, seg, ringOf((f.g as number[][])[0]), f.h ?? EAVE / 2)
 	return new LinedMesh(b.geometry(), material, { ink: [0.45, 0.72], crease: 40, smooth: true, detail: { points: lines, color: INK } })
 }
 

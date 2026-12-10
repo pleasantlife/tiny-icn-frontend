@@ -20,6 +20,7 @@ import { drawnHeight, heightsOf } from './plane-art.ts'
 import { Craft, setCabinLight } from './plane-draw.ts'
 import { isTerminal1, terminal1 } from './terminal1.ts'
 import { isTerminal2, terminal2 } from './terminal2.ts'
+import { isTerminal2Part } from './terminal2-gates.ts'
 import { trafficCenter } from './traffic-center.ts'
 import { COLORS } from './paint.ts'
 import { nightVeil, setNightLight } from './window-lights.ts'
@@ -115,7 +116,7 @@ export class World {
 		// The departure road at Terminal 1, up on its viaduct (its roads are left off the painted ground).
 		const road = departureRoad(map, buildings)
 		const own = (f: Feature) =>
-			(!!t1 && isTerminal1(f)) || (!!t2 && isTerminal2(f)) || !!tc?.owns(f) || (!!concourseBuilt && (isConcourse(f) || isConcoursePart(f))) || (!!tower && isMainTowerPart(f))
+			(!!t1 && isTerminal1(f)) || (!!t2 && (isTerminal2(f) || isTerminal2Part(f))) || !!tc?.owns(f) || (!!concourseBuilt && (isConcourse(f) || isConcoursePart(f))) || (!!tower && isMainTowerPart(f))
 		this.scene.add(buildingMeshes(map, buildings, own))
 		for (const m of [t1, t2, tc?.mesh, concourseBuilt?.mesh, tower, road]) if (m) {
 			this.modelled.push(m)
