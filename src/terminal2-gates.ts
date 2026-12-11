@@ -1,19 +1,25 @@
 // Terminal 2's gates on the piers round the landside, the latest part of the building (opened in 2024), which the map
-// has only as gate points: no stands, no lead-in lines, no boarding bridges. Their numbers and order are those of the
-// airport's gate map (references/icn_terminal2_gate_map.png) and of the flight board, where each of these gates
-// boards from the stand of the same number: on each pier ten gates down its outer side from the hall, then nine
-// fanned round its tip, the two piers mirroring each other. The map's gate points set the outer side's row: evenly
-// spaced along the line that best fits them and the map's gate points at the hall's corners (230 and 270, numbered
-// as before these piers were built), where the gate map has 226 and 273, the first of each row. Round the tip the
-// map's points are too close together for aircraft (10–20 m apart), so there the stands fan out round the glazed
-// court from the end of that row, each where the one before leaves room for its wings (an A321's: wide-bodies at
-// neighbouring gates, here or along the rows, may overlap at their wingtips). At each gate, as at the concourse's
-// (concourse-plan.ts), an aircraft nosed in to the wall, a line painted to lead it in, a fixed link out of the wall
-// and a boarding bridge from it to the front door on the aircraft's left. A stand the map has near its gate is left
-// as the map has it; the map's 208–215 are a row of remote stands across the apron, numbered so before these piers
-// were built, and the stands here take those numbers over (map-data.ts keeps the last stand of a number). Pure
-// geometry, no three.js, so it can be checked on its own.
+// has only as gate points: no stands, no lead-in lines, no boarding bridges, and its points there are out by up to
+// 50 m. Where their fixed links leave the walls, which way they point and which gates board through each are read
+// off the airport's indoor map (3rd floor; references/icn_terminal2_indoor_*.png), fitted to the map. Each gate
+// boards from the stand of the same number. Down each pier's outer side from the hall the links stand 55–95 m apart,
+// for wide-bodies; round its tip they fan out, and some serve two gates, each with its own stand (the flight board
+// has both in use at once). Gates 226 and 273 are inside the hall with no link, and so have no stand here.
+//   Down the outer side an aircraft stands square to the wall with the link on its left. The link there with two
+//   gates (224 and 223, 275 and 274, by the hall) is taken for one wide-body's stand that two narrower aircraft may
+//   share instead: the flight board puts wide-bodies on the first and nothing on the second, so both numbers are
+//   given the one stand. Round the tip the stands fan out round the court in the middle of the tip, each turned
+//   halfway from facing it towards the way its link points, a link's two gates one either side of it, each as near
+//   its link as the aircraft beside it allows (an A321's wings: wide-bodies at neighbouring gates along the side may
+//   still overlap at their wingtips), and its bridge reaches over from the link's end.
+// At each gate, as at the concourse's (concourse-plan.ts), an aircraft nosed in, a line painted to lead it in, the
+// fixed link out of the wall (longer than the concourse's, as the indoor map draws them, so the aircraft stand
+// further out), and a boarding bridge from the link's end to the door nearer it. A stand the map has
+// near its gate is left as the map has it; the map's 208–215 are a row of remote stands across the apron, numbered
+// so before these piers were built, and the stands here take those numbers over (map-data.ts keeps the last stand of
+// a number). Pure geometry, no three.js, so it can be checked on its own.
 import type { Part } from './concourse-plan.ts'
+import { toWorld, trackToAngle } from './geo.ts'
 import type { Feature } from './map-data.ts'
 import { hit, isTerminal2, planT2, type Pt, type T2Pier } from './terminal2-plan.ts'
 
@@ -24,31 +30,81 @@ export const T2_BRIDGE = 't2-bridge'
 /** Made here, and drawn with Terminal 2 rather than raised from its outline. */
 export const isTerminal2Part = (f: Feature) => f.k === 'building' && f.kind === T2_LINK
 
-const range = (from: number, to: number) => Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => String(from + i * Math.sign(to - from)))
+/** A fixed link: where it leaves the wall, which way it points (true track, degrees), and the gates it serves. */
+interface Link {
+	at: [lat: number, lon: number]
+	track: number
+	gates: string[]
+}
 
 /**
- * Each pier's gates, from the hall out: down its outer side, then round its tip from the outer side to the inner;
- * and the map's gate point where the gate map has the first of them, at the corner with the hall (a gate the map
- * numbers as before these piers were built).
+ * Each pier's links, from the indoor map: down its outer side from the hall, then round its tip. Of a link's two
+ * gates, along the side the first is the wide-body's; round the tip the first is on the side of the link before it.
  */
-const PIERS = [
-	{ along: range(226, 217), tip: range(216, 208), corner: '230' },
-	{ along: range(273, 282), tip: range(283, 291), corner: '270' },
+const PIERS: { side: Link[]; tip: Link[] }[] = [
+	{
+		side: [
+			{ at: [37.466088, 126.431014], track: 225, gates: ['225'] },
+			{ at: [37.466743, 126.430311], track: 231, gates: ['224', '223'] },
+			{ at: [37.467302, 126.429772], track: 233, gates: ['222'] },
+			{ at: [37.467842, 126.429199], track: 232, gates: ['221'] },
+			{ at: [37.468323, 126.428705], track: 230, gates: ['220'] },
+			{ at: [37.468745, 126.428273], track: 225, gates: ['219'] },
+			{ at: [37.469263, 126.427666], track: 227, gates: ['218'] },
+			{ at: [37.469686, 126.427134], track: 228, gates: ['217'] },
+		],
+		tip: [
+			{ at: [37.469948, 126.427026], track: 270, gates: ['216'] },
+			{ at: [37.470176, 126.427121], track: 291, gates: ['215', '214'] },
+			{ at: [37.470342, 126.427253], track: 329, gates: ['213'] },
+			{ at: [37.470471, 126.427539], track: 338, gates: ['212', '211'] },
+			{ at: [37.470577, 126.427854], track: 337, gates: ['210'] },
+			{ at: [37.470598, 126.428237], track: 15, gates: ['209', '208'] },
+		],
+	},
+	{
+		side: [
+			{ at: [37.47076, 126.437099], track: 55, gates: ['275', '274'] },
+			{ at: [37.471252, 126.436676], track: 54, gates: ['276'] },
+			{ at: [37.471756, 126.436234], track: 56, gates: ['277'] },
+			{ at: [37.472283, 126.435779], track: 56, gates: ['278'] },
+			{ at: [37.472689, 126.435435], track: 61, gates: ['279'] },
+			{ at: [37.473081, 126.435083], track: 61, gates: ['280'] },
+			{ at: [37.473495, 126.434765], track: 60, gates: ['281'] },
+			{ at: [37.474034, 126.434385], track: 63, gates: ['282'] },
+		],
+		tip: [
+			{ at: [37.474211, 126.434156], track: 5, gates: ['283', '284'] },
+			{ at: [37.474204, 126.433835], track: 355, gates: ['285', '286'] },
+			{ at: [37.473957, 126.433417], track: 302, gates: ['287', '288'] },
+			{ at: [37.473763, 126.433269], track: 308, gates: ['289'] },
+			{ at: [37.473507, 126.433169], track: 268, gates: ['290', '291'] },
+		],
+	},
 ]
 
-/** How far out from the wall an aircraft's nose wheel stops; its lead-in line out from there. */
-const NOSE_OUT = 30
+/** How far out from the wall an aircraft's nose wheel stops (further than at the concourse: the indoor map draws these
+ * links 20–30 m long, and round a tip nine aircraft only fit about their links this far out); its lead-in line out
+ * from there. */
+const NOSE_OUT = 40
 const LEAD = 55
+/** How far to the side of a link its aircraft's centre line is: one with the link on its left, or each of two. */
+const LINK_SIDE = 9
+const PAIR_SIDE = 21
 /** Round a tip: how far behind the nose wheel the wings are, and how far apart neighbours' wings and nose wheels
- * must be (an A321's span is 36 m). */
+ * must be (an A321's span is 36 m); how far at a time stands are turned apart to make room, and how many times
+ * they are drawn back towards their links and pushed apart again. */
 const WING_BACK = 20
 const WING_GAP = 38
 const NOSE_GAP = 20
+const NUDGE = 0.25 * (Math.PI / 180)
+const ROUNDS = 60
+/** How far round a tip an aircraft turns from facing the court's middle towards the way its link points. */
+const LEAN = 0.5
 /** A map stand of a gate's number this near where the gate's would be is the gate's own. */
 const SAME_STAND = 120
-/** A fixed link: how far it reaches out of the wall, how far to the aircraft's left of its centre line, half its width. */
-const LINK_OUT = 10
-const LINK_SIDE = 9
+/** A fixed link: how far it reaches out of the wall, and half its width. */
+const LINK_OUT = 20
 const LINK_HALF = 3.5
 /** How far the door a bridge reaches is behind the nose wheel and out from the centre line (as at the concourse). */
 const DOOR_BACK = 1
@@ -57,6 +113,9 @@ const DOOR_OUT = 4.2
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const round = (v: number) => Math.round(v * 10) / 10
 const flat = (pts: Pt[]) => pts.flatMap(([x, y]) => [round(x), round(y)])
+const along = (p: Pt, d: Pt, k: number): Pt => [p[0] + d[0] * k, p[1] + d[1] * k]
+/** To the left of `out` turned round: an aircraft facing back along `out` has this on its left (y down the map). */
+const leftOf = (out: Pt): Pt => [-out[1], out[0]]
 
 /** The nearest point on a line to `p`. */
 function nearestOnLine(line: Pt[], p: Pt): Pt {
@@ -72,86 +131,116 @@ function nearestOnLine(line: Pt[], p: Pt): Pt {
 	return best
 }
 
-/** The straight line `a + i·d` through points known at some indices i, by least squares; null with fewer than two. */
-function fitRow(known: [number, Pt][]): { a: Pt; d: Pt } | null {
-	if (known.length < 2) return null
-	const n = known.length
-	const mi = known.reduce((s, [i]) => s + i, 0) / n
-	const mx = known.reduce((s, [, p]) => s + p[0], 0) / n
-	const my = known.reduce((s, [, p]) => s + p[1], 0) / n
-	let sii = 0, six = 0, siy = 0
-	for (const [i, p] of known) (sii += (i - mi) ** 2), (six += (i - mi) * (p[0] - mx)), (siy += (i - mi) * (p[1] - my))
-	if (!sii) return null
-	const d: Pt = [six / sii, siy / sii]
-	return { a: [mx - d[0] * mi, my - d[1] * mi], d }
-}
-
-/** A gate: the point on the wall the aircraft's centre line meets, and the way out from the wall there. */
-interface Gate {
-	ref: string
-	wall: Pt
-	out: Pt
-}
-
 /** Where a ray from `from` along unit `d` first meets the outline, or null. */
 function wallHit(ring: Pt[], from: Pt, d: Pt): Pt | null {
 	const h = hit(ring, from, d, -1)
 	return h.edge < 0 ? null : [from[0] + d[0] * h.t, from[1] + d[1] * h.t]
 }
 
-/** A pier's gates, laid out from the map's gate points for its numbering. */
-function pierGates(pier: T2Pier, ring: Pt[], numbering: (typeof PIERS)[number], points: Map<string, Pt>): Gate[] {
-	const gates: Gate[] = []
+/** A link on the map: its foot on the wall, the unit way out along it, and its gates. */
+interface Placed {
+	root: Pt
+	out: Pt
+	gates: string[]
+}
+
+/** A stand: its aircraft's nose wheel, the unit way from there back along it to its tail, and the link it boards from. */
+interface Stand {
+	ref: string
+	nose: Pt
+	out: Pt
+	link: Placed
+}
+
+/** A link from the table, on the map, its foot moved along it onto the map's wall. */
+function place(ring: Pt[], l: Link): Placed {
+	const at = toWorld(l.at[0], l.at[1])
+	const a = trackToAngle(l.track)
+	const out: Pt = [Math.cos(a), Math.sin(a)]
+	return { root: wallHit(ring, along(at, out, 40), [-out[0], -out[1]]) ?? at, out, gates: l.gates }
+}
+
+/**
+ * Where each of a link's aircraft has its centre line meet the wall, near enough: beside the link with the link on its
+ * left (along the side, both of its gates), or round the tip one either side of it, the first towards `before` (the
+ * link before it, if any) or away from `after`.
+ */
+function feet(l: Placed, before: Placed | null, after: Placed | null, tip: boolean): Pt[] {
+	if (l.gates.length === 1 || !tip) return l.gates.map(() => along(l.root, leftOf(l.out), -LINK_SIDE))
+	let across = leftOf(l.out)
+	const towards = before ? [before.root[0] - l.root[0], before.root[1] - l.root[1]] : after ? [l.root[0] - after.root[0], l.root[1] - after.root[1]] : [1, 0]
+	if (across[0] * towards[0] + across[1] * towards[1] < 0) across = [-across[0], -across[1]]
+	return [along(l.root, across, PAIR_SIDE), along(l.root, across, -PAIR_SIDE)]
+}
+
+/** A pier's stands: square to the wall down its outer side, fanned round its court at its tip. */
+function pierStands(pier: T2Pier, ring: Pt[], links: { side: Placed[]; tip: Placed[] }): Stand[] {
+	const stands: Stand[] = []
+	const all = [...links.side, ...links.tip]
+	links.side.forEach((l, i) => {
+		feet(l, all[i - 1] ?? null, all[i + 1] ?? null, false).forEach((foot, k) => stands.push({ ref: l.gates[k], nose: along(foot, l.out, NOSE_OUT), out: l.out, link: l }))
+	})
+	const last = stands[stands.length - 1]
+	if (!last || !links.tip.length) return stands
+
+	// Round the tip, each stand on a line out from the court's middle (or the end of the pier's middle line), at first
+	// where its foot by its link would be; then, again and again, drawn back towards there and pushed apart from its
+	// neighbours until their wings and nose wheels clear (from the outer side's last, which stays, only away), so
+	// where there is not room for all the fan spreads evenly about their links.
 	const spine = pier.spine
-
-	// Down the outer side: evenly along the line that best fits the gate points there.
-	const known = numbering.along.flatMap((ref, i) => (points.has(ref) ? [[i, points.get(ref)!] as [number, Pt]] : []))
-	if (!points.has(numbering.along[0]) && points.has(numbering.corner)) known.push([0, points.get(numbering.corner)!])
-	const row = fitRow(known)
-	if (row) {
-		const L = Math.hypot(row.d[0], row.d[1]) || 1
-		let out: Pt = [-row.d[1] / L, row.d[0] / L]
-		const mid: Pt = [row.a[0] + row.d[0] * 4.5, row.a[1] + row.d[1] * 4.5]
-		const toMid = nearestOnLine(spine, mid)
-		if ((mid[0] - toMid[0]) * out[0] + (mid[1] - toMid[1]) * out[1] < 0) out = [-out[0], -out[1]]
-		numbering.along.forEach((ref, i) => {
-			const p: Pt = [row.a[0] + row.d[0] * i, row.a[1] + row.d[1] * i]
-			// In to the wall from well outside it, square to the row.
-			const wall = wallHit(ring, [p[0] + out[0] * 60, p[1] + out[1] * 60], [-out[0], -out[1]])
-			if (wall) gates.push({ ref, wall, out })
-		})
-	}
-
-	// Round the tip, out from its court (or the end of its middle line): on from the outer side's last gate, a degree
-	// at a time, each gate where its aircraft's wings and nose wheel clear the one before's.
-	const last = gates[gates.length - 1]
-	if (!last) return gates
-	const tip = spine[spine.length - 1], before = spine[Math.max(0, spine.length - 4)]
-	const T = dist(tip, before) || 1
-	const u: Pt = [(tip[0] - before[0]) / T, (tip[1] - before[1]) / T]
+	const tip = spine[spine.length - 1], back = spine[Math.max(0, spine.length - 4)]
+	const T = dist(tip, back) || 1
+	const u: Pt = [(tip[0] - back[0]) / T, (tip[1] - back[1]) / T]
 	const c: Pt = pier.court
 		? [pier.court.reduce((s, p) => s + p[0], 0) / pier.court.length, pier.court.reduce((s, p) => s + p[1], 0) / pier.court.length]
-		: [tip[0] - u[0] * pier.half[pier.half.length - 1], tip[1] - u[1] * pier.half[pier.half.length - 1]]
-	// Angles from straight out along the pier, so the fan never wraps round; it turns from the outer side's towards 0.
+		: along(tip, u, -pier.half[pier.half.length - 1])
+	// Angles from straight out along the pier, so they never wrap round; they run from the outer side's towards 0.
 	const angle = (p: Pt) => {
 		const x = p[0] - c[0], y = p[1] - c[1]
 		return Math.atan2(u[0] * y - u[1] * x, u[0] * x + u[1] * y)
 	}
-	const from = angle(last.wall), turn = from < 0 ? 1 : -1
-	const nose = (g: Gate, d = 0): Pt => [g.wall[0] + g.out[0] * (NOSE_OUT + d), g.wall[1] + g.out[1] * (NOSE_OUT + d)]
-	let prev = last
-	for (let k = 1, i = 0; i < numbering.tip.length && k < 270; k++) {
-		const th = from + (turn * k * Math.PI) / 180
-		const out: Pt = [u[0] * Math.cos(th) - u[1] * Math.sin(th), u[0] * Math.sin(th) + u[1] * Math.cos(th)]
-		const wall = wallHit(ring, c, out)
-		if (!wall) continue
-		const g = { ref: numbering.tip[i], wall, out }
-		if (dist(nose(g, WING_BACK), nose(prev, WING_BACK)) < WING_GAP || dist(nose(g), nose(prev)) < NOSE_GAP) continue
-		gates.push(g)
-		prev = g
-		i++
+	const turn = angle(last.nose) < 0 ? 1 : -1
+	const ray = (th: number): Pt => [u[0] * Math.cos(th) - u[1] * Math.sin(th), u[0] * Math.sin(th) + u[1] * Math.cos(th)]
+	// Its foot where the line at `th` meets the wall; from there it points halfway between that line and its link.
+	const at = (th: number, link: Placed) => {
+		const r = ray(th)
+		const wall = wallHit(ring, c, r) ?? along(c, r, pier.half[pier.half.length - 1])
+		const m: Pt = [r[0] * (1 - LEAN) + link.out[0] * LEAN, r[1] * (1 - LEAN) + link.out[1] * LEAN]
+		const L = Math.hypot(m[0], m[1]) || 1
+		const out: Pt = [m[0] / L, m[1] / L]
+		return { nose: along(wall, out, NOSE_OUT), out }
 	}
-	return gates
+	const fan: { ref: string; th: number; link: Placed }[] = []
+	links.tip.forEach((l, i) => {
+		const j = links.side.length + i
+		feet(l, all[j - 1] ?? null, all[j + 1] ?? null, true).forEach((foot, k) => fan.push({ ref: l.gates[k], th: angle(foot), link: l }))
+	})
+	const clear = (a: { nose: Pt; out: Pt }, b: { nose: Pt; out: Pt }) =>
+		dist(a.nose, b.nose) >= NOSE_GAP && dist(along(a.nose, a.out, WING_BACK), along(b.nose, b.out, WING_BACK)) >= WING_GAP
+	const want = fan.map((f) => f.th)
+	const crowded = (i: number) => (i > 0 && (fan[i].th - fan[i - 1].th) * turn < 0) || !clear(i ? at(fan[i - 1].th, fan[i - 1].link) : last, at(fan[i].th, fan[i].link))
+	for (let r = 0; r < ROUNDS; r++) {
+		fan.forEach((f, i) => (f.th += (want[i] - f.th) * 0.3))
+		for (let pass = 0, moved = true; moved && pass < 400; pass++) {
+			moved = false
+			for (let i = 0; i < fan.length; i++) {
+				if (!crowded(i)) continue
+				if (i) fan[i - 1].th -= (turn * NUDGE) / 2
+				fan[i].th += (turn * NUDGE) / (i ? 2 : 1)
+				moved = true
+			}
+		}
+	}
+	// Last, strictly: each clear of the one before.
+	let prev: { nose: Pt; out: Pt } = last
+	for (let i = 0; i < fan.length; i++) {
+		if (i > 0 && (fan[i].th - fan[i - 1].th) * turn < 0) fan[i].th = fan[i - 1].th
+		let s = at(fan[i].th, fan[i].link)
+		for (let k = 0; k < 720 && !clear(prev, s); k++) s = at((fan[i].th += turn * NUDGE), fan[i].link)
+		stands.push({ ref: fan[i].ref, nose: s.nose, out: s.out, link: fan[i].link })
+		prev = s
+	}
+	return stands
 }
 
 /** Terminal 2's landside gates, as map features: stands, lead-in lines, gate points, fixed links and bridges. */
@@ -161,40 +250,36 @@ export function terminal2Parts(features: Feature[]): Part[] {
 	const plan = planT2(t2.g as number[][])
 	const land = plan.piers.filter((p) => p.side === 'land')
 	if (!land.length) return []
-	const points = new Map<string, Pt>(features.filter((f) => f.k === 'gate' && f.ref).map((f) => [f.ref!, [f.g[0], f.g[1]]]))
-	const stands = features.filter((f) => f.k === 'stand' && f.ref)
+	const points = new Set(features.filter((f) => f.k === 'gate' && f.ref).map((f) => f.ref!))
+	const mapStands = features.filter((f) => f.k === 'stand' && f.ref)
 
 	const parts: Part[] = []
-	for (const numbering of PIERS) {
-		// The pier this numbering's gate points are round: the one whose middle line is nearest them.
-		const own = [...numbering.along, ...numbering.tip].flatMap((ref) => (points.has(ref) ? [points.get(ref)!] : []))
-		if (own.length < 4) continue
-		const at: Pt = [own.reduce((s, p) => s + p[0], 0) / own.length, own.reduce((s, p) => s + p[1], 0) / own.length]
-		const pier = land.reduce((best, p) => (dist(nearestOnLine(p.spine, at), at) < dist(nearestOnLine(best.spine, at), at) ? p : best))
+	for (const table of PIERS) {
+		const links = { side: table.side.map((l) => place(plan.ring, l)), tip: table.tip.map((l) => place(plan.ring, l)) }
+		// The pier these links are on: the one whose middle line is nearest them.
+		const own = [...links.side, ...links.tip].map((l) => l.root)
+		const mid: Pt = [own.reduce((s, p) => s + p[0], 0) / own.length, own.reduce((s, p) => s + p[1], 0) / own.length]
+		const pier = land.reduce((best, p) => (dist(nearestOnLine(p.spine, mid), mid) < dist(nearestOnLine(best.spine, mid), mid) ? p : best))
 
-		for (const { ref, wall, out } of pierGates(pier, plan.ring, numbering, points)) {
-			const stand: Pt = [wall[0] + out[0] * NOSE_OUT, wall[1] + out[1] * NOSE_OUT]
-			if (stands.some((s) => s.ref === ref && dist([s.g[0], s.g[1]], stand) < SAME_STAND)) continue
-			// The aircraft faces the wall; its left, with y down the map.
-			const fwd: Pt = [-out[0], -out[1]]
-			const a = Math.atan2(fwd[1], fwd[0])
-			const left: Pt = [Math.sin(a), -Math.cos(a)]
-			parts.push({ k: 'stand', ref, g: [round(stand[0]), round(stand[1])], a: Math.round(a * 1000) / 1000 })
-			parts.push({ k: 'stand_line', ref, g: flat([[stand[0] + out[0] * LEAD, stand[1] + out[1] * LEAD], stand]) })
+		// The links, out of the wall.
+		for (const l of [...links.side, ...links.tip]) {
+			const from = along(l.root, l.out, -1), to = along(l.root, l.out, LINK_OUT)
+			const side = (q: Pt, s: number) => along(q, leftOf(l.out), LINK_HALF * s)
+			parts.push({ k: 'building', kind: T2_LINK, h: T2_LINK_HEIGHT, ref: l.gates.join('/'), g: [flat([side(from, 1), side(to, 1), side(to, -1), side(from, -1), side(from, 1)])] })
+		}
 
-			// The fixed link, from just inside the wall out to where the bridge turns on it, to the aircraft's left (round a
-			// tip the wall there is a little further in).
-			const side0: Pt = [wall[0] + left[0] * LINK_SIDE + out[0] * 30, wall[1] + left[1] * LINK_SIDE + out[1] * 30]
-			const base = wallHit(plan.ring, side0, [-out[0], -out[1]]) ?? [wall[0] + left[0] * LINK_SIDE, wall[1] + left[1] * LINK_SIDE]
-			const from: Pt = [base[0] - out[0], base[1] - out[1]]
-			const to: Pt = [base[0] + out[0] * LINK_OUT, base[1] + out[1] * LINK_OUT]
-			const side = (q: Pt, s: number): Pt => [q[0] + left[0] * LINK_HALF * s, q[1] + left[1] * LINK_HALF * s]
-			parts.push({ k: 'building', kind: T2_LINK, h: T2_LINK_HEIGHT, ref, g: [flat([side(from, 1), side(to, 1), side(to, -1), side(from, -1), side(from, 1)])] })
-			if (!points.has(ref)) parts.push({ k: 'gate', ref, g: [round(to[0]), round(to[1])] })
-
-			// The bridge, from the link's end to the front door.
-			const door: Pt = [stand[0] - fwd[0] * DOOR_BACK + left[0] * DOOR_OUT, stand[1] - fwd[1] * DOOR_BACK + left[1] * DOOR_OUT]
-			parts.push({ k: 'jet_bridge', kind: T2_BRIDGE, ref, g: flat([to, door]) })
+		for (const { ref, nose, out, link } of pierStands(pier, plan.ring, links)) {
+			if (mapStands.some((s) => s.ref === ref && dist([s.g[0], s.g[1]], nose) < SAME_STAND)) continue
+			// The aircraft faces the wall.
+			const a = Math.atan2(-out[1], -out[0])
+			parts.push({ k: 'stand', ref, g: [round(nose[0]), round(nose[1])], a: Math.round(a * 1000) / 1000 })
+			parts.push({ k: 'stand_line', ref, g: flat([along(nose, out, LEAD), nose]) })
+			// The bridge, from the link's end to whichever front door is nearer it.
+			const end = along(link.root, link.out, LINK_OUT)
+			const doors = [1, -1].map((s) => along(along(nose, out, DOOR_BACK), leftOf(out), DOOR_OUT * s))
+			const door = dist(doors[0], end) <= dist(doors[1], end) ? doors[0] : doors[1]
+			parts.push({ k: 'jet_bridge', kind: T2_BRIDGE, ref, g: flat([end, door]) })
+			if (!points.has(ref)) parts.push({ k: 'gate', ref, g: [round(end[0]), round(end[1])] })
 		}
 	}
 	return parts

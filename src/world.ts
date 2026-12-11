@@ -4,6 +4,7 @@
 // blue is multiplied over it all, and then the lit windows are added, hidden by whatever stands in front of them.
 import * as THREE from 'three'
 import type { Plane } from './aircraft.ts'
+import { bridges } from './bridges.ts'
 import { buildingMeshes } from './buildings.ts'
 import type { Camera } from './camera.ts'
 import { Cars } from './cars.ts'
@@ -19,6 +20,7 @@ import { type Feature, type MapData, SHADOW } from './map-data.ts'
 import { drawnHeight, heightsOf } from './plane-art.ts'
 import { Craft, setCabinLight } from './plane-draw.ts'
 import { isTerminal1, terminal1 } from './terminal1.ts'
+import { isTerminal1Part } from './terminal1-gates.ts'
 import { isTerminal2, terminal2 } from './terminal2.ts'
 import { isTerminal2Part } from './terminal2-gates.ts'
 import { trafficCenter } from './traffic-center.ts'
@@ -116,12 +118,13 @@ export class World {
 		// The departure road at Terminal 1, up on its viaduct (its roads are left off the painted ground).
 		const road = departureRoad(map, buildings)
 		const own = (f: Feature) =>
-			(!!t1 && isTerminal1(f)) || (!!t2 && (isTerminal2(f) || isTerminal2Part(f))) || !!tc?.owns(f) || (!!concourseBuilt && (isConcourse(f) || isConcoursePart(f))) || (!!tower && isMainTowerPart(f))
+			(!!t1 && (isTerminal1(f) || isTerminal1Part(f))) || (!!t2 && (isTerminal2(f) || isTerminal2Part(f))) || !!tc?.owns(f) || (!!concourseBuilt && (isConcourse(f) || isConcoursePart(f))) || (!!tower && isMainTowerPart(f))
 		this.scene.add(buildingMeshes(map, buildings, own))
-		for (const m of [t1, t2, tc?.mesh, concourseBuilt?.mesh, tower, road]) if (m) {
+		for (const m of [t1?.mesh, t2, tc?.mesh, concourseBuilt?.mesh, tower, road, bridges(map, buildings)]) if (m) {
 			this.modelled.push(m)
 			this.scene.add(m.group)
 		}
+		if (t1) this.lit.push(t1.windows)
 		if (concourseBuilt) this.lit.push(concourseBuilt.windows, concourseBuilt.pools)
 		this.scene.add(this.veil, ...this.lit)
 		this.cars = new Cars(map)

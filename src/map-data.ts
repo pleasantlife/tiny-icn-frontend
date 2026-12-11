@@ -1,9 +1,11 @@
 // The airport map (public/map/icn.json, built by scripts/build-map.mjs) and a grid index over it, so a tile only
 // looks at the features that reach into it.
+import { orientBridges } from './bridge-plan.ts'
 import { concourseParts } from './concourse-plan.ts'
 import { mainTowerParts } from './control-tower-plan.ts'
 import { departureRoadParts } from './departure-road-plan.ts'
 import { setFrame } from './geo.ts'
+import { isTerminal1Part, terminal1Parts } from './terminal1-gates.ts'
 import { terminal2Parts } from './terminal2-gates.ts'
 
 /** Where a metre of height casts its shadow on the map: the sun stands high in the upper left. */
@@ -116,16 +118,24 @@ export async function loadMap(url: string): Promise<MapData> {
 		return f
 	})
 	// What the map lacks: around the concourse its gates' fixed links and boarding bridges and the apron control
-	// tower, made from its outline and gates; the stands, lead-in lines, fixed links and boarding bridges at Terminal
+	// tower, made from its outline and gates; Terminal 1's fixed links, out to its boarding bridges; the stands, lead-in lines, fixed links and boarding bridges at Terminal
 	// 2's gates round the landside; and the main control tower with its annexes. They are drawn and shadowed like the
 	// rest. And the departure road at Terminal 1, raised off the ground: its shadows.
-	for (const part of [...concourseParts(features), ...terminal2Parts(features), ...mainTowerParts(), ...departureRoadParts(features, SHADOW)]) {
+	for (const part of [...concourseParts(features), ...terminal1Parts(features), ...terminal2Parts(features), ...mainTowerParts(), ...departureRoadParts(features, SHADOW)]) {
 		const f = part as Feature
 		f.i = features.length
 		f.box = bboxOf(f)
 		if (POLYGON_KINDS.has(f.k)) f.area = Math.abs(ringArea(f.g[0]))
 		features.push(f)
 	}
+	// Terminal 1's own links and bridges, reshaped where its links were made: their extents again.
+	for (const f of features) {
+		if (f.k !== 'jet_bridge' && !isTerminal1Part(f)) continue
+		f.box = bboxOf(f)
+		if (POLYGON_KINDS.has(f.k)) f.area = Math.abs(ringArea(f.g[0]))
+	}
+	// The map's boarding bridges run either way; made to run from their roots, as those made here do.
+	orientBridges(features)
 
 	const [bx0, by0] = raw.bounds
 	const cols = Math.ceil((raw.bounds[2] - bx0) / CELL) + 2

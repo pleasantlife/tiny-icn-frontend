@@ -109,6 +109,9 @@ class Mesher {
 	decal: Paint | null = null
 	/** The disc on the fin (centre x, y, radius) and each nacelle (centre x, y, z, radius, length), for a livery's art. */
 	mark: [number, number, number] | null = null
+	/** The fin's side above the fuselage: where it meets the fuselage's top (`y0`) and its tip (`y1`), and its leading
+	 * and trailing edges' x at each. */
+	fin: FinSide | null = null
 	readonly nacelles: [number, number, number, number, number][] = []
 
 	/** A triangle, turned to face the way its normals point together. */
@@ -663,6 +666,8 @@ function tail(mm: Mesher, m: Model, b: Body, lines: Lines | null) {
 		const r = Math.min(hf * 0.24, (le - te) * 0.3)
 		const th = lerp(thR, thT, l) * 0.5 + 0.03
 		mm.mark = [cx, y, r]
+		const l0 = lam(baseTop)
+		mm.fin = { y0: baseTop, y1: tipY, le: [lerp(f[0], f[2], l0), f[2]], te: [lerp(f[6], f[4], l0), f[4]] }
 		mm.decal = TAIL
 		for (const side of [1, -1]) {
 			const n: V3 = [0, 0, side]
@@ -1077,6 +1082,13 @@ function edgesOf(mm: Mesher): Edges {
  * Where on an airframe a livery's artwork goes (livery-art.ts), in its local axes: the fuselage's length and section,
  * its front door, the disc on its fin and its nacelles.
  */
+export interface FinSide {
+	y0: number
+	y1: number
+	le: [number, number]
+	te: [number, number]
+}
+
 export interface Anchors {
 	/** The nose's tip and the tail's end. */
 	nose: number
@@ -1093,6 +1105,8 @@ export interface Anchors {
 	door: number
 	/** The disc on the fin: centre x, y and radius. */
 	mark: [number, number, number] | null
+	/** The fin's side above the fuselage, for art laid over all of it. */
+	fin: FinSide | null
 	/** Each nacelle: centre x, y, z, radius and length. */
 	nacelles: [number, number, number, number, number][]
 }
@@ -1162,6 +1176,7 @@ export function airframe(m: Model, gear: boolean, lite = false): Airframe {
 			side: (x, y, side) => onSide(b, x, y, side),
 			door: doorsOf(m, b, W).doors[0],
 			mark: mm.mark,
+			fin: mm.fin,
 			nacelles: mm.nacelles,
 		}
 	}

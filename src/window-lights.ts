@@ -5,6 +5,7 @@
 // strip of it, a stretch of wall `METRES` long that repeats along the building. The apron's floodlights lay pools of
 // sodium-yellow light on the ground the same way.
 import * as THREE from 'three'
+import { HEAD, onMap, planBridge, POST, SKIRT } from './bridge-plan.ts'
 
 /** How much wall the texture spans across, and how finely it is painted. */
 export const METRES = 48
@@ -275,11 +276,19 @@ export class WindowBuilder {
 	 * it from its foot to its top, dimmed or tinted by `color`.
 	 */
 	quad(a: V3, b: V3, c: V3, d: V3, n: V3, kind: Kind, u0: number, u1: number, color: V3 = [1, 1, 1]) {
+		this.patch([[a, u0, 0], [b, u1, 0], [c, u1, 1], [d, u0, 1]], n, kind, color)
+	}
+
+	/**
+	 * A triangle or quad facing `n` (its corners in order round it), each corner placed on the strip `kind` by how
+	 * far along it, metres, and how far up it, from 0 at its foot to 1 at its top: for a face that covers only part
+	 * of a strip's height, or one whose top is not level.
+	 */
+	patch(corners: [V3, number, number][], n: V3, kind: Kind, color: V3 = [1, 1, 1]) {
 		const { v0, v1 } = STRIP[kind]
-		const ua = u0 / METRES, ub = u1 / METRES
-		const corners: [V3, number, number][] = [[a, ua, v0], [b, ub, v0], [c, ub, v1], [d, ua, v1]]
-		for (const tri of [[0, 1, 2], [0, 2, 3]]) {
-			let [p, q, r] = tri.map((i) => corners[i])
+		const placed = corners.map(([p, u, v]): [V3, number, number] => [p, u / METRES, v0 + (v1 - v0) * Math.max(0, Math.min(1, v))])
+		for (const tri of placed.length === 3 ? [[0, 1, 2]] : [[0, 1, 2], [0, 2, 3]]) {
+			let [p, q, r] = tri.map((i) => placed[i])
 			const ux = q[0][0] - p[0][0], uy = q[0][1] - p[0][1], uz = q[0][2] - p[0][2]
 			const vx = r[0][0] - p[0][0], vy = r[0][1] - p[0][1], vz = r[0][2] - p[0][2]
 			if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) [q, r] = [r, q]
@@ -288,6 +297,37 @@ export class WindowBuilder {
 				this.uv.push(s, t)
 				this.col.push(color[0], color[1], color[2])
 			}
+		}
+	}
+
+	/**
+	 * A boarding bridge's windows, a little dimmer: down both sides of each section of its tunnel and round its
+	 * rotunda, over their glass (bridge-plan.ts), along its line `g` ([x, y, …] on the map, root first).
+	 */
+	bridge(g: number[]) {
+		const p = planBridge(g)
+		if (!p) return
+		const color: V3 = [0.7, 0.8, 0.75]
+		const at = (s: number, l: number, z: number): V3 => {
+			const [x, y] = onMap(p, s, l)
+			return [x, z, y]
+		}
+		const out = (s: number, l: number): V3 => [p.u[0] * s + p.left[0] * l, 0, p.u[1] * s + p.left[1] * l]
+		for (const t of p.tunnels) {
+			const z0 = t.z0 + SKIRT, z1 = t.z1 - HEAD, s0 = t.s0 + POST, s1 = t.s1 - POST
+			for (const f of [1, -1]) {
+				const l = (t.hw + 0.02) * f
+				this.quad(at(s0, l, z0), at(s1, l, z0), at(s1, l, z1), at(s0, l, z1), out(0, f), 'clerestory', s0, s1, color)
+			}
+		}
+		const r = p.rotunda
+		if (!r) return
+		const z0 = r.z0 + SKIRT + 0.05, z1 = r.z1 - HEAD - 0.05, R = r.r + 0.02
+		for (let k = 0; k < 8; k++) {
+			const a = ((k + 0.5) / 8) * Math.PI * 2, b = ((k + 1.5) / 8) * Math.PI * 2, m = ((k + 1) / 8) * Math.PI * 2
+			const pa = [r.s + Math.cos(a) * R, Math.sin(a) * R], pb = [r.s + Math.cos(b) * R, Math.sin(b) * R]
+			const u0 = k * R * 0.77
+			this.quad(at(pa[0], pa[1], z0), at(pb[0], pb[1], z0), at(pb[0], pb[1], z1), at(pa[0], pa[1], z1), out(Math.cos(m), Math.sin(m)), 'clerestory', u0, u0 + R * 0.77, color)
 		}
 	}
 

@@ -7,12 +7,12 @@
 // the side away from Terminal 1, the apron control tower. Its walls are in storeys, as the night photograph shows
 // them (references/icn_concourse_night.png): concrete at the apron, the gate lounges' glass over it, the floor
 // slab's edge, and glass up to the eaves, or around the hall its great glass front. Its parts are read from the
-// outline (concourse-plan.ts); the boarding bridges are made there too and drawn with the other buildings'. It is
+// outline (concourse-plan.ts); the boarding bridges are made there too and drawn with every other (bridges.ts). It is
 // lit like every other building, its creases drawn in ink and, close in, its mullions, roof seams and glazing bars as
 // fine lines (lined-mesh.ts); at night its windows, skylights and fixed links are lit from within, and the floodlight
 // masts at the ends of its ramps light the apron around it (window-lights.ts).
 import * as THREE from 'three'
-import { BRIDGE_BOX, Builder } from './buildings.ts'
+import { Builder } from './buildings.ts'
 import { BRIDGE, type ConcoursePlan, isConcourse, LINK, MAST, MAST_HEIGHT, planConcourse, type Pt, type Span, TOWER, toMap, toPlan } from './concourse-plan.ts'
 import { LinedMesh } from './lined-mesh.ts'
 import type { Feature, MapData } from './map-data.ts'
@@ -424,19 +424,7 @@ function build(f: Feature, parts: Feature[]): { solid: THREE.BufferGeometry; lin
 			continue
 		}
 		if (p.kind === BRIDGE) {
-			const g = p.g as number[]
-			const { hw } = BRIDGE_BOX
-			for (let i = 0; i < g.length - 2; i += 2) {
-				const x0 = g[i], y0 = g[i + 1], x1 = g[i + 2], y1 = g[i + 3]
-				const L = Math.hypot(x1 - x0, y1 - y0)
-				if (L < 0.5) continue
-				const ux = (x1 - x0) / L, uy = (y1 - y0) / L
-				for (const side of [1, -1]) {
-					const ox = -uy * hw * side, oy = ux * hw * side
-					const pt = (x: number, y: number, z: number): V3 => [x + ox, z, y + oy]
-					w.quad(pt(x0, y0, 4.3), pt(x1, y1, 4.3), pt(x1, y1, 5.9), pt(x0, y0, 5.9), [-uy * side, 0, ux * side], 'clerestory', 0, L, [0.7, 0.8, 0.75])
-				}
-			}
+			w.bridge(p.g as number[])
 			continue
 		}
 		const g = (p.g as number[][])[0]

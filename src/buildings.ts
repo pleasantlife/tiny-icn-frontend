@@ -1,13 +1,12 @@
 // The buildings as solids: every OSM footprint raised to its height, with a flat roof in the colour the map used to
-// paint it, and the boarding bridges as boxes on their legs. The sun lights them (world.ts); their shadows are
-// painted on the ground tiles. Grouped by square kilometre so the parts out of view are skipped.
+// paint it (the boarding bridges are bridges.ts'). The sun lights them (world.ts); their shadows are painted on the
+// ground tiles. Grouped by square kilometre so the parts out of view are skipped.
 import * as THREE from 'three'
 import type { Feature, MapData } from './map-data.ts'
 import { roofColor } from './paint.ts'
 
 const CELL = 1000
 const GLASS = '#c3d2da'
-const BRIDGE = '#e4e7ea'
 
 export class Builder {
 	pos: number[] = []
@@ -112,38 +111,7 @@ function addBuilding(b: Builder, f: Feature) {
 	})
 }
 
-/** A boarding bridge's box: how high its floor and roof are, and half its width. */
-export const BRIDGE_BOX = { z0: 3.6, z1: 6.4, hw: 1.6 }
-
-/** A boarding bridge: a box along its line, about five metres up. */
-function addBridge(b: Builder, f: Feature) {
-	const g = f.g as number[]
-	const { z0, z1, hw } = BRIDGE_BOX
-	for (let i = 0; i < g.length - 2; i += 2) {
-		const x0 = g[i], y0 = g[i + 1], x1 = g[i + 2], y1 = g[i + 3]
-		const len = Math.hypot(x1 - x0, y1 - y0)
-		if (len < 0.5) continue
-		const ux = (x1 - x0) / len, uy = (y1 - y0) / len
-		const px = -uy * hw, py = ux * hw
-		const c = (x: number, y: number, side: number, z: number) => [x + px * side, z, y + py * side]
-		const corners = (z: number) => [c(x0, y0, 1, z), c(x1, y1, 1, z), c(x1, y1, -1, z), c(x0, y0, -1, z)]
-		const lo = corners(z0), hi = corners(z1)
-		b.quad(hi[0], hi[1], hi[2], hi[3], [0, 1, 0], BRIDGE)
-		b.quad(lo[0], lo[1], lo[2], lo[3], [0, -1, 0], BRIDGE)
-		b.quad(lo[0], lo[1], hi[1], hi[0], [-uy, 0, ux], BRIDGE)
-		b.quad(lo[3], lo[2], hi[2], hi[3], [uy, 0, -ux], BRIDGE)
-		b.quad(lo[1], lo[2], hi[2], hi[1], [ux, 0, uy], BRIDGE)
-		b.quad(lo[0], lo[3], hi[3], hi[0], [-ux, 0, -uy], BRIDGE)
-		// A leg under the far end.
-		const lx = x1 - ux * 2, ly = y1 - uy * 2
-		const leg = (sx: number, sy: number) => [lx + sx * 0.4, 0, ly + sy * 0.4]
-		const legTop = (sx: number, sy: number) => [lx + sx * 0.4, z0, ly + sy * 0.4]
-		for (const [ax, ay, bx, by, nx, ny] of [[-1, -1, 1, -1, 0, -1], [1, -1, 1, 1, 1, 0], [1, 1, -1, 1, 0, 1], [-1, 1, -1, -1, -1, 0]])
-			b.quad(leg(ax, ay), leg(bx, by), legTop(bx, by), legTop(ax, ay), [nx, 0, ny], '#9aa0a6')
-	}
-}
-
-/** Every building but those `skip` picks out (built on their own), and the boarding bridges. */
+/** Every building but those `skip` picks out (built on their own). */
 export function buildingMeshes(map: MapData, material: THREE.Material, skip: (f: Feature) => boolean = () => false): THREE.Group {
 	const cells = new Map<string, Builder>()
 	const builderAt = (x: number, y: number) => {
@@ -154,7 +122,6 @@ export function buildingMeshes(map: MapData, material: THREE.Material, skip: (f:
 	}
 	for (const f of map.features) {
 		if (f.k === 'building' && !skip(f)) addBuilding(builderAt((f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2), f)
-		else if (f.k === 'jet_bridge') addBridge(builderAt(f.g[0], f.g[1]), f)
 	}
 	const group = new THREE.Group()
 	for (const b of cells.values()) {

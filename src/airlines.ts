@@ -31,8 +31,11 @@ export const AIRLINES: Airline[] = [
 	// emblem on the fin and on each engine (livery-art.ts).
 	{ iata: 'KE', icao: 'KAL', name: '대한항공', livery: { body: '#8fc8ec', belly: '#eef1f3', tail: '#8fc8ec', engine: '#eff1f3', art: 'korean' } },
 	a('OZ', 'AAR', '아시아나항공', '#8c8f94', '#c8323a', '#f1f0ec', '#d9d6cf'),
-	a('7C', 'JJA', '제주항공', '#ff6a13', '#ffffff'),
-	a('LJ', 'JNA', '진에어', '#8dc63f', '#2b2b2b'),
+	// White over a red-orange belly band, JEJUair across the front, the fin orange with dots (livery-art.ts).
+	{ iata: '7C', icao: 'JJA', name: '제주항공', livery: { body: '#f4f4f1', belly: '#ea4b1b', tail: '#fb6a1a', art: 'jejuair' } },
+	// White over a lime belly that sweeps up behind the wing over the tail, jinair.com along the front, the
+	// butterfly on the fin and each engine (livery-art.ts).
+	{ iata: 'LJ', icao: 'JNA', name: '진에어', livery: { body: '#f1f2ef', belly: '#c4d600', tail: '#c4d600', engine: '#c4d600', art: 'jinair' } },
 	a('TW', 'TWB', '티웨이항공', '#e31b23', '#ffffff'),
 	a('BX', 'ABL', '에어부산', '#1059a8', '#5fc1ec'),
 	a('RS', 'ASV', '에어서울', '#18b5a7', '#ffffff'),
@@ -53,7 +56,9 @@ export const AIRLINES: Airline[] = [
 	a('3U', 'CSC', '쓰촨항공', '#c8102e', '#f6c700'),
 	a('MF', 'CXA', '샤먼항공', '#ffffff', '#2a6ebb'),
 	a('HU', 'CHH', '하이난항공', '#c8102e', '#f6c700'),
-	a('CX', 'CPA', '캐세이퍼시픽', '#005d63', '#ffffff', '#e8ece9'),
+	// White all over, CATHAY PACIFIC in jade up front, the brushwing on the nose and in white over the jade fin
+	// (livery-art.ts).
+	{ iata: 'CX', icao: 'CPA', name: '캐세이퍼시픽', livery: { body: '#f4f6f4', tail: '#006a70', art: 'cathay' } },
 	a('UO', 'HKE', '홍콩익스프레스', '#6b2d8b', '#ffffff'),
 	a('HX', 'CRK', '홍콩항공', '#b6252a', '#f0c419'),
 	a('NX', 'AMU', '에어마카오', '#c8102e', '#1b4e9b'),

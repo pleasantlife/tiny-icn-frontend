@@ -49,9 +49,10 @@ const PUSH = /* glsl */ `
 
 /**
  * A livery's art (livery-art.ts), laid on in side view as each fragment of the fuselage, fin or engines is painted:
- * the fuselage its body colour over the belly line and its belly colour under it, with the wordmark on it; the fin
- * and the engines their colours with the emblem. Each side reads the right way round from outside. The textures are
- * sampled everywhere and kept only in their boxes, for their mipmaps to hold where a face changes slot.
+ * the fuselage its body colour over the belly line and its belly colour under it, with the wordmark and any emblem
+ * on the nose on it; the fin and the engines their colours with the emblem or art over all the fin. The wordmark and
+ * the emblems on the fin and engines read the right way round from outside; the emblem on the nose and art over the
+ * fin are mirrored on the right side, as paint is. The textures are sampled everywhere and kept only in their boxes, for their mipmaps to hold where a face changes slot.
  */
 const ART_HEAD = /* glsl */ `
 #ifdef LIVERY_ART
@@ -60,14 +61,24 @@ const ART_HEAD = /* glsl */ `
 	uniform vec2 artSpan;
 	uniform vec4 artWord;
 	uniform vec3 artMark;
+	uniform vec3 artFin;
+	uniform vec3 artNose;
+	uniform vec4 artFinWord;
 	uniform vec4 artEngines[${ART_ENGINES}];
-	uniform vec3 artInk;
+	uniform vec3 artInks[4];
 	uniform sampler2D artWordMap;
 	uniform sampler2D artEmblemMap;
+	uniform sampler2D artFinMap;
 	varying vec3 vArtP;
 	varying float vArtSlot;
 	float artIn(vec2 q) { return step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0); }
-	float artAt(sampler2D map, vec2 q) { return texture2D(map, clamp(q, 0.0, 1.0)).a * artIn(q); }
+	// Each ink's share of a texel: the canvases' red, green and blue, less the white of all three, the fourth's.
+	vec3 artAt(sampler2D map, vec2 q) { return texture2D(map, clamp(q, 0.0, 1.0)).rgb * artIn(q); }
+	vec3 artOn(vec3 base, vec3 m) {
+		float w = min(m.r, min(m.g, m.b));
+		vec3 c = m - w;
+		return base * (1.0 - min(c.r + c.g + c.b + w, 1.0)) + artInks[0] * c.r + artInks[1] * c.g + artInks[2] * c.b + artInks[3] * w;
+	}
 	vec3 artPaint(vec3 base) {
 		vec3 p = vArtP;
 		float right = step(0.0, p.z);
@@ -78,11 +89,22 @@ const ART_HEAD = /* glsl */ `
 		// The wordmark reads from the nose back on the left side, from the tail forward on the right.
 		vec2 qw = vec2((artWord.x - p.x) / artWord.z, (p.y - artWord.y) / artWord.w + 0.5);
 		qw.x = mix(qw.x, 1.0 - qw.x, right);
-		float word = artAt(artWordMap, qw);
+		vec3 word = artAt(artWordMap, qw);
+		// An emblem on the fin reads the right way round on either side; art over all the fin, and the emblem on the
+		// nose, are mirrored on the right, as paint is.
 		vec2 qm = (p.xy - artMark.xy) / (2.0 * artMark.z) + 0.5;
 		qm.x = mix(1.0 - qm.x, qm.x, right);
-		float mark = artAt(artEmblemMap, qm);
-		float engine = 0.0;
+		vec2 qa = (p.xy - artFin.xy) / (2.0 * artFin.z) + 0.5;
+		qa.x = 1.0 - qa.x;
+		vec3 mark = artAt(artEmblemMap, qm) + artAt(artFinMap, qa);
+		vec2 qn = (p.xy - artNose.xy) / (2.0 * artNose.z) + 0.5;
+		qn.x = 1.0 - qn.x;
+		vec3 nose = artAt(artEmblemMap, qn);
+		vec2 qf = vec2((artFinWord.x - p.x) / artFinWord.z, (p.y - artFinWord.y) / artFinWord.w + 0.5);
+		qf.x = mix(qf.x, 1.0 - qf.x, right);
+		vec3 fw = artAt(artWordMap, qf);
+		float finWord = min(fw.r + fw.g + fw.b, 1.0);
+		vec3 engine = vec3(0.0);
 		for (int k = 0; k < ${ART_ENGINES}; k++) {
 			vec4 e = artEngines[k];
 			vec2 q = (p.xy - e.xy) / (2.0 * max(e.w, 1e-3)) + 0.5;
@@ -90,9 +112,9 @@ const ART_HEAD = /* glsl */ `
 			engine = max(engine, artAt(artEmblemMap, q) * step(abs(p.z - e.z), e.w * 4.4) * step(1e-3, e.w));
 		}
 		float s = floor(vArtSlot + 0.5);
-		if (s == 1.0 || s == 2.0) return mix(mix(palette[1], palette[0], over), artInk, word);
-		if (s == 3.0 || s == 4.0) return mix(palette[2], artInk, mark);
-		if (s == 5.0) return mix(palette[4], artInk, engine);
+		if (s == 1.0 || s == 2.0) return artOn(mix(palette[1], palette[0], over), word + nose);
+		if (s == 3.0 || s == 4.0) return mix(artOn(palette[2], mark), artInks[3], finWord);
+		if (s == 5.0) return artOn(palette[4], engine);
 		return base;
 	}
 #endif
